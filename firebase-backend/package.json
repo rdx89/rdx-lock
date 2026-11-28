@@ -1,0 +1,9 @@
+{
+  "name": "rdx-lock-backend",
+  "private": true,
+  "engines": {"node": "22"},
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": {"test": "node --test ../tests/*.test.mjs"},
+  "dependencies": {"firebase-admin": "13.6.0", "firebase-functions": "6.6.0"}
+}

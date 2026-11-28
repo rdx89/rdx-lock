@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+**/build/
+local.properties
+**/node_modules/
+*.jks
+*.keystore
+firebase-backend/.env*
+artifacts/
+
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/
