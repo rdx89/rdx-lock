@@ -11,6 +11,7 @@ function send(response, status, body) {
 }
 
 createServer({requestTimeout: 15_000, headersTimeout: 10_000}, (request, response) => {
+  if (request.method === 'GET' && request.url === '/healthz') return send(response, 200, {status: 'ok'});
   if (request.url !== '/rdx') return send(response, 404, {error: 'Route unavailable'});
   if (request.method !== 'POST') return send(response, 405, {error: 'POST required'});
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] ?? '')) {

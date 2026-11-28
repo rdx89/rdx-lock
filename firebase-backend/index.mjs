@@ -1,12 +1,14 @@
 import {createHash, randomBytes, randomUUID} from 'node:crypto';
-import {initializeApp} from 'firebase-admin/app';
+import {cert, initializeApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
 import {getFirestore, FieldValue} from 'firebase-admin/firestore';
 import {defineString} from 'firebase-functions/params';
 import {onRequest} from 'firebase-functions/v2/https';
 import {account, schedule} from './finance.mjs';
 
-initializeApp();
+const serviceAccount = process.env.RDX_FIREBASE_SERVICE_ACCOUNT_JSON;
+if (serviceAccount) initializeApp({credential: cert(JSON.parse(serviceAccount))});
+else initializeApp();
 const db = getFirestore();
 const download = defineString('CUSTOMER_APK_URL');
 const checksum = defineString('CUSTOMER_APK_CHECKSUM');
