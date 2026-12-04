@@ -61,22 +61,34 @@ class Vault(context: Context) {
     }
 }
 
-class Api(context: Context, private val firebaseKey: String, private val endpoint: String) {
+class Api(
+    context: Context,
+    private val firebaseKey: String,
+    private val endpoint: String,
+    val localPreview: Boolean = false
+) {
+    init {
+        require(!localPreview || (context.packageName.endsWith(".local") && endpoint == "http://localhost:8081/rdx"))
+    }
+    private val identityOrigin = if (localPreview) "http://localhost:9099/identitytoolkit.googleapis.com"
+        else "https://identitytoolkit.googleapis.com"
+    private val refreshOrigin = if (localPreview) "http://localhost:9099/securetoken.googleapis.com"
+        else "https://securetoken.googleapis.com"
     val vault = Vault(context.applicationContext)
     private var idToken: String? = null
     private var expires = 0L
 
     suspend fun call(op: String, data: JSONObject = JSONObject()): JSONObject = withContext(Dispatchers.IO) {
-        require(firebaseKey.isNotBlank() && endpoint.startsWith("https://")) {
+        require(firebaseKey.isNotBlank() && (localPreview || endpoint.startsWith("https://"))) {
             "Firebase configuration is required. Build with RDX_FIREBASE_API_KEY and RDX_ENDPOINT."
         }
         if (idToken == null || System.currentTimeMillis() >= expires) {
             val refresh = vault.get("refresh")
             val auth = if (refresh == null) {
-                post("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$firebaseKey",
+                post("$identityOrigin/v1/accounts:signUp?key=$firebaseKey",
                     json("returnSecureToken" to true))
             } else {
-                post("https://securetoken.googleapis.com/v1/token?key=$firebaseKey",
+                post("$refreshOrigin/v1/token?key=$firebaseKey",
                     json("grant_type" to "refresh_token", "refresh_token" to refresh))
             }
             vault.set("refresh", auth.optString("refreshToken").ifBlank { auth.getString("refresh_token") })

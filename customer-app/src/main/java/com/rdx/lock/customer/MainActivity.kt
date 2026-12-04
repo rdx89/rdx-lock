@@ -2,12 +2,16 @@ package com.rdx.lock.customer
 
 import android.app.admin.DevicePolicyManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.UserManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -32,7 +36,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val api = Api(this, getString(R.string.rdx_firebase_key), getString(R.string.rdx_endpoint))
+        val api = Api(this, getString(R.string.rdx_firebase_key), getString(R.string.rdx_endpoint),
+            resources.getBoolean(R.bool.rdx_local_preview))
         setContent { RdxTheme { BrandLaunch("Customer") { Customer(api, model) } } }
     }
 }
@@ -42,6 +47,13 @@ private fun Customer(api: Api, model: ScreenModel) {
     val context = LocalContext.current
     val manager = remember { context.getSystemService(DevicePolicyManager::class.java) }
     var owner by remember { mutableStateOf(manager.isDeviceOwnerApp(context.packageName)) }
+    val admin = remember { ComponentName(context, AdminReceiver::class.java) }
+    val managedRestrictions = remember {
+        listOf(UserManager.DISALLOW_FACTORY_RESET, UserManager.DISALLOW_DEBUGGING_FEATURES)
+    }
+    fun settingsProtected() = owner && managedRestrictions.all { manager.getUserRestrictions(admin).getBoolean(it) }
+    var settingsRestricted by remember { mutableStateOf(settingsProtected()) }
+    var confirmProtection by remember { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf("Home") }
     var snapshot by remember { mutableStateOf(api.vault.get("last_statement")?.let(::JSONObject)) }
     var cached by remember { mutableStateOf(snapshot != null) }
@@ -53,7 +65,7 @@ private fun Customer(api: Api, model: ScreenModel) {
         cached = snapshot != null
         val pending = api.vault.get("enrollment")
         val firstStatement = snapshot == null && pending != null
-        if (pending != null && owner) {
+        if (pending != null && (owner || api.localPreview)) {
             try {
                 api.call("enroll", json("token" to pending, "brand" to Build.BRAND, "model" to Build.MODEL,
                     "android" to Build.VERSION.RELEASE, "version" to "0.1.0"))
@@ -69,6 +81,13 @@ private fun Customer(api: Api, model: ScreenModel) {
         if (firstStatement) enrollmentComplete = true
         cached = false
     }
+    val selectQr = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (api.localPreview && uri != null) model.run {
+            val token = readLocalEnrollmentQr(context.contentResolver, uri)
+            api.vault.set("enrollment", token)
+            sync()
+        }
+    }
     fun open(intent: Intent) {
         try { context.startActivity(intent) } catch (_: ActivityNotFoundException) {
             notice = "No compatible application is installed."
@@ -80,9 +99,38 @@ private fun Customer(api: Api, model: ScreenModel) {
             delay(60_000)
         }
     }
+    if (confirmProtection) AlertDialog(
+        onDismissRequest = { confirmProtection = false },
+        title = { Text("Protect managed settings?") },
+        text = { Text("This disables Factory reset in Settings and developer debugging, including USB debugging. Only enable this on an authorized, managed phone with the customer's consent.") },
+        confirmButton = {
+            Button({
+                confirmProtection = false
+                model.run {
+                    sync()
+                    check(owner && !api.localPreview && !cached && (snapshot?.optLong("balance") ?: 0L) > 0L) {
+                        "A current, active enrollment is required"
+                    }
+                    val previous = manager.getUserRestrictions(admin)
+                    try {
+                        managedRestrictions.forEach { manager.addUserRestriction(admin, it) }
+                        settingsRestricted = settingsProtected()
+                        check(settingsRestricted) { "Android did not apply both restrictions" }
+                    } catch (error: Exception) {
+                        managedRestrictions.filterNot { previous.getBoolean(it) }.forEach {
+                            manager.clearUserRestriction(admin, it)
+                        }
+                        settingsRestricted = settingsProtected()
+                        throw error
+                    }
+                }
+            }) { Text("Enable protection") }
+        },
+        dismissButton = { TextButton({ confirmProtection = false }) { Text("Cancel") } }
+    )
     BackHandler(page == "Pay EMI") { page = "Home" }
     Scaffold(
-        topBar = { BrandBar("Customer") },
+        topBar = { BrandBar(if (api.localPreview) "Customer · Local" else "Customer") },
         bottomBar = {
             if (snapshot != null && !enrollmentComplete && page != "Pay EMI") {
                 RdxNavigation(listOf("Home", "EMI Plan", "Payments", "Support"), page) { page = it }
@@ -101,7 +149,10 @@ private fun Customer(api: Api, model: ScreenModel) {
                 if (record == null) {
                     Header("Device enrollment", "RDX Lock Customer")
                     Panel {
-                        if (owner) {
+                        if (api.localPreview) {
+                            Section("Local enrollment", "Choose a screenshot of the Dealer QR from this phone.")
+                            PrimaryAction("Select QR image", !model.busy) { selectQr.launch("image/*") }
+                        } else if (owner) {
                             Section("Finish pairing", "Connect to the internet to load your EMI statement.")
                             PrimaryAction("Sync enrollment", !model.busy) { model.run { sync() } }
                         } else {
@@ -245,6 +296,12 @@ private fun Customer(api: Api, model: ScreenModel) {
                             Section("Device management")
                             InfoRow("Device Owner", if (owner) "Active" else "Inactive")
                             InfoRow("Enrollment ID", record.getString("customer"))
+                            if (owner && !api.localPreview) {
+                                InfoRow("Settings protection", if (settingsRestricted) "Active" else "Inactive")
+                                if (balance > 0L && !settingsRestricted) {
+                                    PrimaryAction("Protect managed settings", !cached && !model.busy) { confirmProtection = true }
+                                }
+                            }
                             if (owner && balance == 0L && !cached) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(confirmed, { confirmed = it })
@@ -258,6 +315,7 @@ private fun Customer(api: Api, model: ScreenModel) {
                                         manager.clearDeviceOwnerApp(context.packageName)
                                         owner = manager.isDeviceOwnerApp(context.packageName)
                                         check(!owner) { "Management release was not completed" }
+                                        settingsRestricted = false
                                     }
                                 }
                             }

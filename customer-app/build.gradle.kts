@@ -10,6 +10,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    val localPreview = System.getenv("RDX_LOCAL_PREVIEW") == "1"
+    buildTypes.getByName("debug") {
+        if (localPreview) applicationIdSuffix = ".local"
+        resValue("bool", "rdx_local_preview", localPreview.toString())
+        if (localPreview) {
+            resValue("string", "rdx_firebase_key", "demo")
+            resValue("string", "rdx_endpoint", "http://localhost:8081/rdx")
+        }
+    }
+    buildTypes.getByName("release") { resValue("bool", "rdx_local_preview", "false") }
     defaultConfig {
         applicationId = "com.rdx.lock.customer"
         minSdk = 26
@@ -33,3 +43,8 @@ android {
 dependencies { implementation(project(":shared-core")) }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+
+dependencies {
+    val localZxing = System.getenv("RDX_LOCAL_ZXING")
+    implementation(if (localZxing == null) "com.google.zxing:core:3.5.3" else files(localZxing))
+}

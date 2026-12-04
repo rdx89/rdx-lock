@@ -10,6 +10,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    val localPreview = System.getenv("RDX_LOCAL_PREVIEW") == "1"
+    buildTypes.getByName("debug") {
+        if (localPreview) applicationIdSuffix = ".local"
+        resValue("bool", "rdx_local_preview", localPreview.toString())
+        if (localPreview) {
+            resValue("string", "rdx_firebase_key", "demo")
+            resValue("string", "rdx_endpoint", "http://localhost:8081/rdx")
+        }
+    }
+    buildTypes.getByName("release") { resValue("bool", "rdx_local_preview", "false") }
     defaultConfig {
         applicationId = "com.rdx.lock.dealer"
         minSdk = 26

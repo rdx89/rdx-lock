@@ -35,7 +35,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val api = Api(this, getString(R.string.rdx_firebase_key), getString(R.string.rdx_endpoint))
+        val api = Api(this, getString(R.string.rdx_firebase_key), getString(R.string.rdx_endpoint),
+            resources.getBoolean(R.bool.rdx_local_preview))
         setContent { RdxTheme { BrandLaunch("Dealer") { Dealer(api, model) } } }
     }
 }
@@ -75,7 +76,7 @@ private fun Dealer(api: Api, model: ScreenModel) {
         else restoring = false
     }
     Scaffold(
-        topBar = { BrandBar("Dealer") },
+        topBar = { BrandBar(if (api.localPreview) "Dealer · Local" else "Dealer") },
         bottomBar = {
             if (profile != null && detail == null && page != "Add") {
                 RdxNavigation(listOf("Home", "Customers", "Payments", "Settings"), page) {
@@ -313,15 +314,21 @@ private fun CustomerDetail(record: JSONObject, api: Api, model: ScreenModel, scr
     if (qr != null && !record.has("device")) {
         BackHandler { qr = null }
         TextButton({ qr = null }) { Text("Back to customer") }
-        Section("Enrollment QR", record.getString("name"))
+        Section(if (api.localPreview) "Local enrollment QR" else "Enrollment QR", record.getString("name"))
         Panel {
-            Surface(color = Color.White, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
-                Image(checkNotNull(qr).asImageBitmap(), "Android Setup Wizard provisioning QR",
-                    Modifier.fillMaxWidth().heightIn(max = 330.dp).aspectRatio(1f).padding(6.dp))
+            qr?.let { image ->
+                Surface(color = Color.White, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+                    Image(image.asImageBitmap(), "Android Setup Wizard provisioning QR",
+                        Modifier.fillMaxWidth().heightIn(max = 330.dp).aspectRatio(1f).padding(6.dp))
+                }
             }
             InfoRow("Expires", java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(expires)))
         }
-        Panel { Section("Scan in Android Setup Wizard", "Use a supported new or factory-reset phone to install and enroll RDX Lock Customer.") }
+        if (api.localPreview) {
+            Panel {
+                Section("Local preview", "Take a screenshot and select it in RDX Lock Customer on this phone.")
+            }
+        } else Panel { Section("Scan in Android Setup Wizard", "Use a supported new or factory-reset phone to install and enroll RDX Lock Customer.") }
         PrimaryAction("Check enrollment", !model.busy) { model.run { refresh() } }
         return
     }
@@ -343,10 +350,14 @@ private fun CustomerDetail(record: JSONObject, api: Api, model: ScreenModel, scr
             InfoRow("Android", device.optString("android"))
             InfoRow("Last sync", java.text.DateFormat.getDateTimeInstance().format(java.util.Date(device.optLong("lastSync"))))
         } else {
-            PrimaryAction("Generate enrollment QR", !model.busy) {
+            PrimaryAction(if (api.localPreview) "Generate local QR" else "Generate enrollment QR", !model.busy) {
                 model.run {
                     val result = api.call("qr", json("customer" to id))
-                    val matrix = QRCodeWriter().encode(result.getJSONObject("payload").toString(), BarcodeFormat.QR_CODE, 480, 480)
+                    val payload = result.getJSONObject("payload")
+                    val qrText = if (api.localPreview) "rdx-local:" + payload.getJSONObject(
+                        "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE").getString("token")
+                    else payload.toString()
+                    val matrix = QRCodeWriter().encode(qrText, BarcodeFormat.QR_CODE, 480, 480)
                     val pixels = IntArray(480 * 480) { if (matrix[it % 480, it / 480]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
                     qr = Bitmap.createBitmap(pixels, 480, 480, Bitmap.Config.ARGB_8888)
                     expires = result.getLong("expires")
