@@ -7,8 +7,14 @@ import {onRequest} from 'firebase-functions/v2/https';
 import {account, schedule} from './finance.mjs';
 
 const serviceAccount = process.env.RDX_FIREBASE_SERVICE_ACCOUNT_JSON;
-if (serviceAccount) initializeApp({credential: cert(JSON.parse(serviceAccount))});
-else initializeApp();
+if (serviceAccount) {
+  const configuration = JSON.parse(serviceAccount);
+  initializeApp({projectId: configuration.project_id, credential: cert(configuration)});
+} else initializeApp();
+if (process.env.RENDER === 'true') {
+  console.info('RDX Firebase credentials:', serviceAccount ? 'service account configured' :
+    process.env.GOOGLE_APPLICATION_CREDENTIALS ? 'credential file configured' : 'missing on Render');
+}
 const db = getFirestore();
 const download = defineString('CUSTOMER_APK_URL');
 const checksum = defineString('CUSTOMER_APK_CHECKSUM');
@@ -39,14 +45,22 @@ export async function handleRdx(req, res) {
   const bearer = /^Bearer (\S+)$/.exec(authorization);
   if (!bearer) return res.status(401).json({error: 'Session invalid'});
   let uid;
+  let authStage = "id-token";
   try {
-    const auth = await getAuth().verifyIdToken(bearer[1], true);
+    const firebaseAuth = getAuth();
+    const auth = await firebaseAuth.verifyIdToken(bearer[1]);
     if (auth.firebase.sign_in_provider !== 'anonymous') fail('Anonymous session required', 403);
+    authStage = 'account-lookup';
+    const user = await firebaseAuth.getUser(auth.uid);
+    const validSince = Date.parse(user.tokensValidAfterTime ?? '');
+    if (user.disabled || (Number.isFinite(validSince) && auth.auth_time * 1000 < validSince)) {
+      fail('Session revoked', 401);
+    }
     uid = auth.uid;
   } catch (error) {
-    const code = typeof error.code === 'string' && /^[a-z]+\/[a-z-]+$/.test(error.code)
-      ? error.code : 'auth-check-failed';
-    console.warn('RDX authentication rejected', code);
+    const code = [error.code, error.errorInfo?.code, error.cause?.code]
+      .find(value => typeof value === 'string' && /^(?:[a-z]+\/[a-z-]+|[A-Z][A-Z0-9_]{2,35})$/.test(value));
+    console.warn('RDX authentication rejected', authStage, code ?? 'unclassified');
     return res.status(401).json({error: 'Session invalid'});
   }
   const data = req.body;
