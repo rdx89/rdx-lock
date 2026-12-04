@@ -36,8 +36,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.WHITE),
+            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.WHITE)
         )
         val api = Api(this, getString(R.string.rdx_firebase_key), getString(R.string.rdx_endpoint),
             resources.getBoolean(R.bool.rdx_local_preview))
@@ -83,7 +83,7 @@ private fun Dealer(api: Api, model: ScreenModel) {
         DealerBackdrop()
         Scaffold(
             containerColor = Color.Transparent,
-            topBar = { BrandBar(if (api.localPreview) "Dealer · Local" else "Dealer") },
+            topBar = { DealerBrandBar(if (api.localPreview) "Dealer · Local" else "Dealer") },
             bottomBar = {
                 if (profile != null && detail == null && page != "Add") {
                     RdxNavigation(listOf("Home", "Customers", "Payments", "Settings"), page) {
@@ -223,7 +223,7 @@ private fun Dealer(api: Api, model: ScreenModel) {
                                 } }
                             }
                             if (api.vault.get("recovery") != null) TextButton({ recovery = api.vault.get("recovery").orEmpty() }) { Text("Recovery key") }
-                            Text("RDX Lock · 0.1.1")
+                            Text("RDX Lock · 0.1.2")
                         }
                     }
                 }

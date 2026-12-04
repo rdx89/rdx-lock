@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Rdx.Dealer.Starting" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F2F5FE</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

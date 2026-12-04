@@ -23,39 +23,48 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private val Night = Color(0xff070b18)
-private val Aqua = Color(0xff68f4e4)
-private val Violet = Color(0xffa18bff)
-private val Mist = Color(0xffc3cce5)
+private val Paper = Color(0xfff3f6ff)
+private val Ink = Color(0xff162442)
+private val Indigo = Color(0xff304bd4)
+private val Slate = Color(0xff4d5a77)
 
 @Composable
 internal fun DealerGlass(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Aqua, onPrimary = Color(0xff042421),
-            primaryContainer = Color(0xff183f46), onPrimaryContainer = Color(0xffbcfff7),
-            secondary = Violet, secondaryContainer = Color(0xff2b2858), onSecondaryContainer = Color(0xffebe5ff),
-            tertiaryContainer = Color(0xff193c36), onTertiaryContainer = Color(0xffacffe3),
-            background = Night, onBackground = Color(0xfff1f5ff),
-            surface = Color(0xff11192d), onSurface = Color(0xfff1f5ff),
-            onSurfaceVariant = Mist, surfaceContainer = Color(0xff152139),
-            surfaceContainerHigh = Color(0xff1c2946), outline = Color(0xff8492b2),
-            outlineVariant = Color(0xff354263)
+        colorScheme = lightColorScheme(
+            primary = Indigo, onPrimary = Color.White,
+            primaryContainer = Color(0xffdfe7ff), onPrimaryContainer = Color(0xff172e83),
+            secondary = Color(0xff5a527d), secondaryContainer = Color(0xffeee6ff),
+            onSecondaryContainer = Color(0xff3e315e),
+            tertiary = Color(0xff0d695b), tertiaryContainer = Color(0xffd7f5eb),
+            onTertiaryContainer = Color(0xff075747),
+            background = Paper, onBackground = Ink,
+            surface = Color.White, onSurface = Ink, onSurfaceVariant = Slate,
+            surfaceContainer = Color(0xfff6f8ff), surfaceContainerHigh = Color(0xffe9eefb),
+            outline = Color(0xff72819d), outlineVariant = Color(0xffd7e0f1)
         ), content = content
     )
 }
 
 @Composable
 internal fun DealerBackdrop() {
-    Canvas(Modifier.fillMaxSize().background(Night)) {
-        drawRect(Brush.radialGradient(
-            listOf(Color(0xff17384b), Color.Transparent), Offset(size.width * .88f, size.height * .13f),
-            size.width * .82f
-        ))
-        drawRect(Brush.radialGradient(
-            listOf(Color(0xff292050), Color.Transparent), Offset(size.width * .04f, size.height * .74f),
-            size.width * .92f
-        ))
+    Box(Modifier.fillMaxSize().background(
+        Brush.verticalGradient(listOf(Paper, Color(0xfffaf7ff), Color(0xfff7fbff)))
+    ))
+}
+
+@Composable
+internal fun DealerBrandBar(role: String) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Image(painterResource(R.drawable.rdx_dealer_mark), null, Modifier.size(36.dp))
+            Text("RDX Lock", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            com.rdx.lock.core.StatusPill(role)
+        }
     }
 }
 
@@ -77,9 +86,9 @@ internal fun DealerLaunch(content: @Composable () -> Unit) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val progress = reveal.value
             val ringRadius = 70.dp.toPx() + progress * 38.dp.toPx()
-            drawCircle(Aqua.copy(alpha = .65f * (1f - progress)), ringRadius, center,
+            drawCircle(Indigo.copy(alpha = .32f * (1f - progress)), ringRadius, center,
                 style = Stroke(1.5.dp.toPx()))
-            drawCircle(Violet.copy(alpha = .34f * (1f - progress)), ringRadius * 1.35f, center,
+            drawCircle(Color(0xff41a994).copy(alpha = .28f * (1f - progress)), ringRadius * 1.35f, center,
                 style = Stroke(1.dp.toPx()))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally,
@@ -88,9 +97,9 @@ internal fun DealerLaunch(content: @Composable () -> Unit) {
                 scaleX = .84f + reveal.value * .16f
                 scaleY = scaleX
             }) {
-            Image(painterResource(com.rdx.lock.core.R.drawable.rdx_shield), null, Modifier.size(116.dp))
-            Text("RDX Lock", color = Color.White, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
-            Text("DEALER", color = Aqua, style = MaterialTheme.typography.labelLarge)
+            Image(painterResource(R.drawable.rdx_dealer_mark), null, Modifier.size(116.dp))
+            Text("RDX Lock", color = Ink, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
+            Text("Dealer", color = Indigo, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -100,8 +109,8 @@ internal fun GlassPanel(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Column(
         Modifier.fillMaxWidth().background(
-            Brush.linearGradient(listOf(Color(0xc822304a), Color(0xae121b31))), shape
-        ).border(1.dp, Brush.linearGradient(listOf(Aqua.copy(alpha = .35f), Violet.copy(alpha = .23f))), shape)
+            Brush.linearGradient(listOf(Color.White, Color(0xfffbfcff))), shape
+        ).border(1.dp, Color(0xffe0e6f3), shape)
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp),
         content = content
@@ -112,17 +121,17 @@ internal fun GlassPanel(content: @Composable ColumnScope.() -> Unit) {
 internal fun DealerHero(amount: String, shop: String, description: String = "Total outstanding") {
     val shape = RoundedCornerShape(28.dp)
     Box(Modifier.fillMaxWidth().background(
-        Brush.linearGradient(listOf(Color(0xff1b3445), Color(0xff17243f), Color(0xff292050))), shape
-    ).border(1.dp, Brush.linearGradient(listOf(Aqua, Violet)), shape)) {
+        Brush.linearGradient(listOf(Color(0xffe1eaff), Color(0xffeef1ff), Color(0xffe1f7f1))), shape
+    ).border(1.dp, Color(0xffccd9fa), shape)) {
         Canvas(Modifier.matchParentSize()) {
             val origin = Offset(size.width * .84f, size.height * .36f)
-            for (index in 1..3) drawCircle(Aqua.copy(alpha = .09f), (index * 18).dp.toPx(),
+            for (index in 1..3) drawCircle(Indigo.copy(alpha = .08f), (index * 18).dp.toPx(),
                 origin, style = Stroke(1.dp.toPx()))
         }
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(shop, color = Aqua, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-            Text(amount, color = Color.White, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
-            Text(description, color = Mist, style = MaterialTheme.typography.bodyMedium)
+            Text(shop, color = Indigo, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text(amount, color = Ink, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
+            Text(description, color = Slate, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
