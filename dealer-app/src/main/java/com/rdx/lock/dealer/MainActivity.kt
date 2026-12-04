@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -34,10 +35,13 @@ class MainActivity : ComponentActivity() {
     private val model by viewModels<ScreenModel>()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         val api = Api(this, getString(R.string.rdx_firebase_key), getString(R.string.rdx_endpoint),
             resources.getBoolean(R.bool.rdx_local_preview))
-        setContent { RdxTheme { BrandLaunch("Dealer") { Dealer(api, model) } } }
+        setContent { DealerGlass { DealerLaunch { Dealer(api, model) } } }
     }
 }
 
@@ -75,148 +79,152 @@ private fun Dealer(api: Api, model: ScreenModel) {
         else if (page == "Add") page = "Home"
         else restoring = false
     }
-    Scaffold(
-        topBar = { BrandBar(if (api.localPreview) "Dealer · Local" else "Dealer") },
-        bottomBar = {
-            if (profile != null && detail == null && page != "Add") {
-                RdxNavigation(listOf("Home", "Customers", "Payments", "Settings"), page) {
-                    selected = ""; detail = null; page = it
-                    model.run { refresh() }
+    Box(Modifier.fillMaxSize()) {
+        DealerBackdrop()
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = { BrandBar(if (api.localPreview) "Dealer · Local" else "Dealer") },
+            bottomBar = {
+                if (profile != null && detail == null && page != "Add") {
+                    RdxNavigation(listOf("Home", "Customers", "Payments", "Settings"), page) {
+                        selected = ""; detail = null; page = it
+                        model.run { refresh() }
+                    }
                 }
             }
-        }
-    ) { insets ->
-        val scroll = key(page, selected) { rememberScrollState() }
-        Box(Modifier.fillMaxSize().padding(insets).imePadding(), contentAlignment = Alignment.TopCenter) {
-            Column(screenMotion(page to selected).widthIn(max = 580.dp).fillMaxSize().verticalScroll(scroll).padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Progress(model)
-                if (profile == null) {
-                    Header("RDX Lock Dealer", "Smart Finance. Secure Devices.")
-                    Panel {
-                        Section(if (restoring) "Account recovery" else "Set up your shop")
-                        if (restoring) Field("Recovery key", recoveryInput) { recoveryInput = it }
-                        else Field("+91 Mobile number", phone, KeyboardType.Phone) { phone = it.filter(Char::isDigit).take(10) }
-                        PrimaryAction(if (restoring) "Restore account" else "Get started",
-                            enabled = !model.busy && if (restoring) recoveryInput.isNotBlank() else phone.length == 10) {
-                            model.run {
-                                val result = if (restoring) api.call("restore", json("key" to recoveryInput.trim()))
-                                else api.call("register", json("phone" to phone.trim()))
-                                recovery = result.getString("recovery")
-                                api.vault.set("recovery", recovery)
-                                recoveryInput = ""
-                                profile = api.call("me")
+        ) { insets ->
+            val scroll = key(page, selected) { rememberScrollState() }
+            Box(Modifier.fillMaxSize().padding(insets).imePadding(), contentAlignment = Alignment.TopCenter) {
+                Column(screenMotion(page to selected).widthIn(max = 580.dp).fillMaxSize().verticalScroll(scroll).padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Progress(model)
+                    if (profile == null) {
+                        DealerHero("RDX Lock", "Dealer sign-in", "Smart Finance. Secure Devices.")
+                        GlassPanel {
+                            Section(if (restoring) "Account recovery" else "Set up your shop")
+                            if (restoring) Field("Recovery key", recoveryInput) { recoveryInput = it }
+                            else Field("+91 Mobile number", phone, KeyboardType.Phone) { phone = it.filter(Char::isDigit).take(10) }
+                            PrimaryAction(if (restoring) "Restore account" else "Get started",
+                                enabled = !model.busy && if (restoring) recoveryInput.isNotBlank() else phone.length == 10) {
+                                model.run {
+                                    val result = if (restoring) api.call("restore", json("key" to recoveryInput.trim()))
+                                    else api.call("register", json("phone" to phone.trim()))
+                                    recovery = result.getString("recovery")
+                                    api.vault.set("recovery", recovery)
+                                    recoveryInput = ""
+                                    profile = api.call("me")
+                                    refresh()
+                                }
+                            }
+                            TextButton({ restoring = !restoring }) { Text(if (restoring) "Back" else "Restore an account") }
+                            if (api.vault.get("refresh") != null) TextButton({
+                                model.run { profile = api.call("me"); refresh() }
+                            }) { Text("Resume session") }
+                        }
+                    } else if (detail != null) {
+                        CustomerDetail(checkNotNull(detail), api, model, scroll, { refresh() }, {
+                            selected = ""; detail = null
+                        })
+                    } else when (page) {
+                        "Home" -> {
+                            val shopName = profile?.optString("shop").orEmpty().ifBlank { "Dealer dashboard" }
+                            val outstanding = money(customers.sumOf { it.optLong("balance") })
+                            DealerHero(outstanding, shopName)
+                            GlassPanel {
+                                Section("Portfolio")
+                                Row(Modifier.fillMaxWidth()) {
+                                    Metric("Customers", customers.size.toString(), Modifier.weight(1f))
+                                    Metric("Enrolled", customers.count { it.has("device") }.toString(), Modifier.weight(1f))
+                                }
+                                HorizontalDivider()
+                                Row(Modifier.fillMaxWidth()) {
+                                    Metric("Overdue", customers.count { it.optString("status") == "Overdue" }.toString(), Modifier.weight(1f))
+                                    Metric("Completed", customers.count { it.optLong("balance") == 0L }.toString(), Modifier.weight(1f))
+                                }
+                            }
+                            GlassPanel {
+                                Section("Collections")
+                                InfoRow("Today", money(collections.optLong("todayCollection")))
+                                InfoRow("This month", money(collections.optLong("monthlyCollection")))
+                                val next = customers.filterNot { it.isNull("next") }.minOfOrNull { it.getString("next") }
+                                if (next != null) InfoRow("Next installment", next)
+                            }
+                            PrimaryAction("Add customer") { page = "Add" }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton({ page = "Customers" }, Modifier.weight(1f)) { Text("Customer list") }
+                                OutlinedButton({ page = "Payments" }, Modifier.weight(1f)) { Text("Collect payment") }
+                            }
+                            TextButton({ model.run { refresh() } }) { Text("Refresh dashboard") }
+                        }
+                        "Add" -> {
+                            TextButton({ page = "Home" }) { Text("Back to dashboard") }
+                            AddCustomer(api, model, scroll) { id ->
+                                selected = id
+                                page = "Customers"
                                 refresh()
                             }
                         }
-                        TextButton({ restoring = !restoring }) { Text(if (restoring) "Back" else "Restore an account") }
-                        if (api.vault.get("refresh") != null) TextButton({
-                            model.run { profile = api.call("me"); refresh() }
-                        }) { Text("Resume session") }
-                    }
-                } else if (detail != null) {
-                    CustomerDetail(checkNotNull(detail), api, model, scroll, { refresh() }, {
-                        selected = ""; detail = null
-                    })
-                } else when (page) {
-                    "Home" -> {
-                        val shopName = profile?.optString("shop").orEmpty().ifBlank { "Dealer dashboard" }
-                        val outstanding = money(customers.sumOf { it.optLong("balance") })
-                        Header(outstanding, "$shopName  /  Total outstanding")
-                        Panel {
-                            Section("Portfolio")
-                            Row(Modifier.fillMaxWidth()) {
-                                Metric("Customers", customers.size.toString(), Modifier.weight(1f))
-                                Metric("Enrolled", customers.count { it.has("device") }.toString(), Modifier.weight(1f))
+                        "Customers", "Payments" -> {
+                            var query by rememberSaveable { mutableStateOf("") }
+                            Section(if (page == "Payments") "Collect payment" else "Customers",
+                                if (page == "Payments") "Select a customer to open their payment form." else "${customers.size} customer records")
+                            if (page == "Customers") Button({ page = "Add" }) { Text("Add customer") }
+                            Field("Search name, mobile or IMEI", query) { query = it }
+                            val filtered = customers.filter { record ->
+                                listOf("name", "phone", "imei").any { record.optString(it).contains(query.trim(), ignoreCase = true) }
                             }
-                            HorizontalDivider()
-                            Row(Modifier.fillMaxWidth()) {
-                                Metric("Overdue", customers.count { it.optString("status") == "Overdue" }.toString(), Modifier.weight(1f))
-                                Metric("Completed", customers.count { it.optLong("balance") == 0L }.toString(), Modifier.weight(1f))
-                            }
-                        }
-                        Panel {
-                            Section("Collections")
-                            InfoRow("Today", money(collections.optLong("todayCollection")))
-                            InfoRow("This month", money(collections.optLong("monthlyCollection")))
-                            val next = customers.filterNot { it.isNull("next") }.minOfOrNull { it.getString("next") }
-                            if (next != null) InfoRow("Next installment", next)
-                        }
-                        PrimaryAction("Add customer") { page = "Add" }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton({ page = "Customers" }, Modifier.weight(1f)) { Text("Customer list") }
-                            OutlinedButton({ page = "Payments" }, Modifier.weight(1f)) { Text("Collect payment") }
-                        }
-                        TextButton({ model.run { refresh() } }) { Text("Refresh dashboard") }
-                    }
-                    "Add" -> {
-                        TextButton({ page = "Home" }) { Text("Back to dashboard") }
-                        AddCustomer(api, model, scroll) { id ->
-                            selected = id
-                            page = "Customers"
-                            refresh()
-                        }
-                    }
-                    "Customers", "Payments" -> {
-                        var query by rememberSaveable { mutableStateOf("") }
-                        Section(if (page == "Payments") "Collect payment" else "Customers",
-                            if (page == "Payments") "Select a customer to open their payment form." else "${customers.size} customer records")
-                        if (page == "Customers") Button({ page = "Add" }) { Text("Add customer") }
-                        Field("Search name, mobile or IMEI", query) { query = it }
-                        val filtered = customers.filter { record ->
-                            listOf("name", "phone", "imei").any { record.optString(it).contains(query.trim(), ignoreCase = true) }
-                        }
-                        if (filtered.isEmpty()) Panel { Section("No customers found", "New customer records will appear here.") }
-                        filtered.forEach { record ->
-                            Card(onClick = {
-                                model.run {
-                                    val id = record.getString("customer")
-                                    detail = api.call("detail", json("customer" to id))
-                                    selected = id
-                                }
-                            }, modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Surface(shape = androidx.compose.foundation.shape.CircleShape,
-                                            color = MaterialTheme.colorScheme.primaryContainer) {
-                                            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-                                                Text(record.getString("name").take(2).uppercase(), fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                        Column(Modifier.weight(1f)) {
-                                            Text(record.getString("name"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                            Text("+91 ${record.getString("phone")}", style = MaterialTheme.typography.bodySmall)
-                                        }
-                                        StatusPill(record.optString("status"))
+                            if (filtered.isEmpty()) GlassPanel { Section("No customers found", "New customer records will appear here.") }
+                            filtered.forEach { record ->
+                                Card(onClick = {
+                                    model.run {
+                                        val id = record.getString("customer")
+                                        detail = api.call("detail", json("customer" to id))
+                                        selected = id
                                     }
-                                    HorizontalDivider()
-                                    InfoRow("Balance", money(record.getLong("balance")))
-                                    InfoRow("Monthly EMI", money(record.getJSONObject("plan").getLong("emi")))
-                                    record.optJSONObject("device")?.let { InfoRow("Device", it.optString("model")) }
-                                    if (!record.isNull("next")) InfoRow("Next due", record.getString("next"))
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Surface(shape = androidx.compose.foundation.shape.CircleShape,
+                                                color = MaterialTheme.colorScheme.primaryContainer) {
+                                                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                                                    Text(record.getString("name").take(2).uppercase(), fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                            Column(Modifier.weight(1f)) {
+                                                Text(record.getString("name"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                                Text("+91 ${record.getString("phone")}", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            StatusPill(record.optString("status"))
+                                        }
+                                        HorizontalDivider()
+                                        InfoRow("Balance", money(record.getLong("balance")))
+                                        InfoRow("Monthly EMI", money(record.getJSONObject("plan").getLong("emi")))
+                                        record.optJSONObject("device")?.let { InfoRow("Device", it.optString("model")) }
+                                        if (!record.isNull("next")) InfoRow("Next due", record.getString("next"))
+                                    }
                                 }
                             }
                         }
-                    }
-                    "Settings" -> {
-                        val current = checkNotNull(profile)
-                        var shop by remember(current) { mutableStateOf(current.optString("shop")) }
-                        var upi by remember(current) { mutableStateOf(current.optString("upi")) }
-                        Section("Settings", "Dealer profile and payment details")
-                        Panel {
-                            InfoRow("Dealer ID", current.getString("dealer"))
-                            InfoRow("Mobile", "+91 ${current.getString("phone")}")
+                        "Settings" -> {
+                            val current = checkNotNull(profile)
+                            var shop by remember(current) { mutableStateOf(current.optString("shop")) }
+                            var upi by remember(current) { mutableStateOf(current.optString("upi")) }
+                            Section("Settings", "Dealer profile and payment details")
+                            GlassPanel {
+                                InfoRow("Dealer ID", current.getString("dealer"))
+                                InfoRow("Mobile", "+91 ${current.getString("phone")}")
+                            }
+                            GlassPanel {
+                                Field("Shop name", shop) { shop = it }
+                                Field("UPI ID", upi) { upi = it }
+                                PrimaryAction("Save settings", !model.busy) { model.run {
+                                    api.call("settings", json("shop" to shop.trim(), "upi" to upi.trim()))
+                                    profile = api.call("me")
+                                } }
+                            }
+                            if (api.vault.get("recovery") != null) TextButton({ recovery = api.vault.get("recovery").orEmpty() }) { Text("Recovery key") }
+                            Text("RDX Lock · 0.1.1")
                         }
-                        Panel {
-                            Field("Shop name", shop) { shop = it }
-                            Field("UPI ID", upi) { upi = it }
-                            PrimaryAction("Save settings", !model.busy) { model.run {
-                                api.call("settings", json("shop" to shop.trim(), "upi" to upi.trim()))
-                                profile = api.call("me")
-                            } }
-                        }
-                        if (api.vault.get("recovery") != null) TextButton({ recovery = api.vault.get("recovery").orEmpty() }) { Text("Recovery key") }
-                        Text("RDX Lock · 0.1.0")
                     }
                 }
             }
@@ -247,13 +255,13 @@ private fun AddCustomer(api: Api, model: ScreenModel, scroll: ScrollState, creat
     LaunchedEffect(preview) { scroll.scrollTo(0) }
     if (preview == null) {
         Section("New customer", "Customer information and financing terms")
-        Panel {
+        GlassPanel {
             Section("Customer details")
             Field("Customer name", name) { name = it }
             Field("+91 Customer mobile", phone, KeyboardType.Phone) { phone = it.filter(Char::isDigit).take(10) }
             Field("15-digit IMEI", imei, KeyboardType.Number) { imei = it.filter(Char::isDigit).take(15) }
         }
-        Panel {
+        GlassPanel {
             Section("Finance details")
             Field("Mobile price (₹)", price, KeyboardType.Decimal) { price = it }
             Field("Down payment (₹)", down, KeyboardType.Decimal) { down = it }
@@ -273,17 +281,17 @@ private fun AddCustomer(api: Api, model: ScreenModel, scroll: ScrollState, creat
         val plan = checkNotNull(preview)
         TextButton({ preview = null; consent = false }) { Text("Edit financing terms") }
         Header(money(plan.getLong("emi")), "Monthly installment  /  $months months")
-        Panel {
+        GlassPanel {
             Section("EMI summary", name)
             InfoRow("Financed", money(plan.getLong("financed")))
             InfoRow("Interest", money(plan.getLong("interest")))
             InfoRow("Total payable", money(plan.getLong("total")))
         }
-        Panel {
+        GlassPanel {
             Section("Installment schedule")
             plan.getJSONArray("rows").objects().forEach { InfoRow(it.getString("due"), money(it.getLong("amount"))) }
         }
-        Panel {
+        GlassPanel {
             Section("Customer consent")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(consent, { consent = it })
@@ -315,7 +323,7 @@ private fun CustomerDetail(record: JSONObject, api: Api, model: ScreenModel, scr
         BackHandler { qr = null }
         TextButton({ qr = null }) { Text("Back to customer") }
         Section(if (api.localPreview) "Local enrollment QR" else "Enrollment QR", record.getString("name"))
-        Panel {
+        GlassPanel {
             qr?.let { image ->
                 Surface(color = Color.White, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
                     Image(image.asImageBitmap(), "Android Setup Wizard provisioning QR",
@@ -325,23 +333,23 @@ private fun CustomerDetail(record: JSONObject, api: Api, model: ScreenModel, scr
             InfoRow("Expires", java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(expires)))
         }
         if (api.localPreview) {
-            Panel {
+            GlassPanel {
                 Section("Local preview", "Take a screenshot and select it in RDX Lock Customer on this phone.")
             }
-        } else Panel { Section("Scan in Android Setup Wizard", "Use a supported new or factory-reset phone to install and enroll RDX Lock Customer.") }
+        } else GlassPanel { Section("Scan in Android Setup Wizard", "Use a supported new or factory-reset phone to install and enroll RDX Lock Customer.") }
         PrimaryAction("Check enrollment", !model.busy) { model.run { refresh() } }
         return
     }
     TextButton(back) { Text("Back to customers") }
     Header(record.getString("name"), "+91 ${record.getString("phone")}", record.getLong("overdue") > 0)
-    Panel {
+    GlassPanel {
         val plan = record.getJSONObject("plan")
         StatusPill(record.getString("status"))
         BalanceGauge(record.getLong("balance"), record.getLong("paid"), plan.getLong("total"))
         InfoRow("Total paid", money(record.getLong("paid")))
         InfoRow("Monthly installment", money(plan.getLong("emi")))
     }
-    Panel {
+    GlassPanel {
         Section("Device")
         InfoRow("IMEI", record.getString("imei"))
         val device = record.optJSONObject("device")
@@ -366,7 +374,7 @@ private fun CustomerDetail(record: JSONObject, api: Api, model: ScreenModel, scr
         }
     }
     if (record.getLong("balance") > 0) {
-        Panel {
+        GlassPanel {
             Section("Collect payment")
             Field("Received amount (₹)", amount, KeyboardType.Decimal) { if (pending.isEmpty()) amount = it }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -393,7 +401,7 @@ private fun CustomerDetail(record: JSONObject, api: Api, model: ScreenModel, scr
         }
     }
     var showSchedule by rememberSaveable(id) { mutableStateOf(false) }
-    Panel {
+    GlassPanel {
         OutlinedButton({ showSchedule = !showSchedule }, Modifier.fillMaxWidth()) {
             Text(if (showSchedule) "Hide EMI schedule" else "View EMI schedule")
         }
@@ -403,7 +411,7 @@ private fun CustomerDetail(record: JSONObject, api: Api, model: ScreenModel, scr
     }
     val disputes = record.getJSONArray("disputes").objects()
     if (disputes.isNotEmpty()) {
-        Panel {
+        GlassPanel {
             Section("Payment disputes")
             disputes.forEach { Text(it.getString("note")) }
         }
@@ -426,9 +434,9 @@ private fun CustomerDetail(record: JSONObject, api: Api, model: ScreenModel, scr
         }, enabled = reason.trim().length >= 4 && !model.busy) { Text("Record reversal") } }
     )
     val reversed = history.map { it.optString("original") }.toSet()
-    if (history.isEmpty()) Panel { Text("No payments recorded") }
+    if (history.isEmpty()) GlassPanel { Text("No payments recorded") }
     history.forEach {
-        Panel {
+        GlassPanel {
             val receipt = "${it.getString("date")} · ${money(it.getLong("amount"))} · ${it.getString("method")}"
             Text(if (it.has("original")) "$receipt · Reversal" else receipt)
             if (it.optLong("amount") > 0 && it.getString("request") !in reversed) {

@@ -5,6 +5,10 @@ on:
       tag:
         description: New release tag
         required: true
+      dealer_only:
+        description: Publish only the Dealer APK
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
@@ -22,6 +26,7 @@ jobs:
       - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
       - name: Build and verify release binaries
         env:
+          RDX_DEALER_ONLY: ${{ inputs.dealer_only }}
           RDX_FIREBASE_API_KEY: ${{ vars.RDX_FIREBASE_API_KEY }}
           RDX_ENDPOINT: ${{ vars.RDX_ENDPOINT }}
           RDX_SIGNING_BASE64: ${{ secrets.RDX_SIGNING_BASE64 }}
@@ -36,10 +41,14 @@ jobs:
           export RDX_SIGNING_FILE="$RUNNER_TEMP/rdx-release.jks"
           trap 'rm -f "$RDX_SIGNING_FILE"' EXIT
           printf '%s' "$RDX_SIGNING_BASE64" | base64 --decode > "$RDX_SIGNING_FILE"
-          ./gradlew :dealer-app:assembleRelease :customer-app:assembleRelease
           mkdir dist
+          if [[ "$RDX_DEALER_ONLY" == true ]]; then
+            ./gradlew :dealer-app:assembleRelease
+          else
+            ./gradlew :dealer-app:assembleRelease :customer-app:assembleRelease
+            cp customer-app/build/outputs/apk/release/customer-app-release.apk dist/RDX-Lock-Customer.apk
+          fi
           cp dealer-app/build/outputs/apk/release/dealer-app-release.apk dist/RDX-Lock-Dealer.apk
-          cp customer-app/build/outputs/apk/release/customer-app-release.apk dist/RDX-Lock-Customer.apk
           for apk in dist/*.apk; do
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
           done

@@ -24,8 +24,8 @@ android {
         applicationId = "com.rdx.lock.dealer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         resValue("string", "rdx_firebase_key", System.getenv("RDX_FIREBASE_API_KEY") ?: "")
         resValue("string", "rdx_endpoint", System.getenv("RDX_ENDPOINT") ?: "")
     }
