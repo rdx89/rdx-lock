@@ -20,12 +20,14 @@ const download = defineString('CUSTOMER_APK_URL', {default: ''});
 const checksum = defineString('CUSTOMER_APK_CHECKSUM', {default: ''});
 const apkUrlPattern = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/download\/[\w.-]+\/RDX-Lock-Customer\.apk$/;
 const initialRelease = 'https://github.com/rdx89/rdx-lock/releases/download/v0.1.0/RDX-Lock-Customer.apk';
+const initialReleaseChecksum = 'JhUL_Rlh4Io_QY8RKDP3noz0WUQdtqAfnbyNriWhpWg';
 let cachedAsset;
 
 async function customerApk() {
   const url = required(download.value() || initialRelease, apkUrlPattern);
   const override = checksum.value();
   if (override) return {url, hash: required(override, /^[\w-]{43}$/)};
+  if (url === initialRelease) return {url, hash: initialReleaseChecksum};
   if (cachedAsset?.url === url && cachedAsset.expires > Date.now()) return cachedAsset;
   const [, owner, repo,,, tag] = new URL(url).pathname.split('/');
   const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/tags/${tag}`, {
