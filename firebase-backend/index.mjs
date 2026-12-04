@@ -35,12 +35,18 @@ const summary = data => {
 export async function handleRdx(req, res) {
   res.set('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).end();
+  const authorization = req.get('Authorization') ?? '';
+  const bearer = /^Bearer (\S+)$/.exec(authorization);
+  if (!bearer) return res.status(401).json({error: 'Session invalid'});
   let uid;
   try {
-    const auth = await getAuth().verifyIdToken((req.get('Authorization') ?? '').replace(/^Bearer /, ''), true);
+    const auth = await getAuth().verifyIdToken(bearer[1], true);
     if (auth.firebase.sign_in_provider !== 'anonymous') fail('Anonymous session required', 403);
     uid = auth.uid;
-  } catch {
+  } catch (error) {
+    const code = typeof error.code === 'string' && /^[a-z]+\/[a-z-]+$/.test(error.code)
+      ? error.code : 'auth-check-failed';
+    console.warn('RDX authentication rejected', code);
     return res.status(401).json({error: 'Session invalid'});
   }
   const data = req.body;
