@@ -105,7 +105,7 @@ class Api(
             connection.requestMethod = "POST"
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 15000
-            connection.readTimeout = 15000
+            connection.readTimeout = if (url == endpoint && !localPreview) 85000 else 15000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }

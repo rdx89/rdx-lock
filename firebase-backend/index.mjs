@@ -16,8 +16,30 @@ if (process.env.RENDER === 'true') {
     process.env.GOOGLE_APPLICATION_CREDENTIALS ? 'credential file configured' : 'missing on Render');
 }
 const db = getFirestore();
-const download = defineString('CUSTOMER_APK_URL');
-const checksum = defineString('CUSTOMER_APK_CHECKSUM');
+const download = defineString('CUSTOMER_APK_URL', {default: ''});
+const checksum = defineString('CUSTOMER_APK_CHECKSUM', {default: ''});
+const apkUrlPattern = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/download\/[\w.-]+\/RDX-Lock-Customer\.apk$/;
+const initialRelease = 'https://github.com/rdx89/rdx-lock/releases/download/v0.1.0/RDX-Lock-Customer.apk';
+let cachedAsset;
+
+async function customerApk() {
+  const url = required(download.value() || initialRelease, apkUrlPattern);
+  const override = checksum.value();
+  if (override) return {url, hash: required(override, /^[\w-]{43}$/)};
+  if (cachedAsset?.url === url && cachedAsset.expires > Date.now()) return cachedAsset;
+  const [, owner, repo,,, tag] = new URL(url).pathname.split('/');
+  const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/tags/${tag}`, {
+    headers: {'Accept': 'application/vnd.github+json', 'User-Agent': 'RDX-Lock'},
+    signal: AbortSignal.timeout(8000)
+  }).catch(() => null);
+  if (!response?.ok) fail('Customer APK release is not available yet', 503);
+  const release = await response.json();
+  const asset = release.assets?.find(asset => asset.browser_download_url === url && asset.state === 'uploaded');
+  if (!/^sha256:[a-f0-9]{64}$/i.test(asset?.digest ?? '')) fail('Customer APK checksum is unavailable', 503);
+  const hash = Buffer.from(asset.digest.slice(7), 'hex').toString('base64url');
+  cachedAsset = {url, hash, expires: Date.now() + 300000};
+  return cachedAsset;
+}
 const ref = (collection, id) => db.collection(collection).doc(id);
 const digest = text => createHash('sha256').update(text).digest('hex');
 const secret = () => randomBytes(32).toString('base64url');
@@ -204,8 +226,7 @@ export async function handleRdx(req, res) {
       if (role !== 'dealer') fail('Dealer authorization required', 403);
       if (data.op === 'qr') {
         if (record.device) fail('Already enrolled', 409);
-        const url = required(download.value(), /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/download\/[\w.-]+\/RDX-Lock-Customer\.apk$/);
-        const hash = required(checksum.value(), /^[\w-]{43}$/);
+        const {url, hash} = await customerApk();
         const token = secret();
         const expires = Date.now() + 600000;
         if (record.tokenHash) tx.delete(ref('enrollment_tokens', record.tokenHash));
