@@ -19,8 +19,8 @@ const db = getFirestore();
 const download = defineString('CUSTOMER_APK_URL', {default: ''});
 const checksum = defineString('CUSTOMER_APK_CHECKSUM', {default: ''});
 const apkUrlPattern = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/download\/[\w.-]+\/RDX-Lock-Customer\.apk$/;
-const initialRelease = 'https://github.com/rdx89/rdx-lock/releases/download/v0.1.3/RDX-Lock-Customer.apk';
-const initialReleaseChecksum = 'H82StBDpjtjF7jzPIy5ZIxkXV43H7JBXVyopLS1fmRU';
+const initialRelease = 'https://github.com/rdx89/rdx-lock/releases/download/v0.1.4/RDX-Lock-Customer.apk';
+const initialReleaseChecksum = 'iFERa3qXSsStUHl1dQrRKeoFOfG47dJ-VbomDtziXQ8';
 let cachedAsset;
 
 async function customerApk() {
@@ -235,7 +235,7 @@ export async function handleRdx(req, res) {
         tx.create(ref('enrollment_tokens', digest(token)), {customer, dealer, expires, used: false});
         tx.update(customerRef, {tokenHash: digest(token)});
         return {expires, payload: {
-          'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME': 'com.rdx.lock.customer/.AdminReceiver',
+          'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME': 'com.rdx.lock.customer/com.rdx.lock.customer.AdminReceiver',
           'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION': url,
           'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM': hash,
           'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE': {token}
