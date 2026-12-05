@@ -19,8 +19,8 @@ const db = getFirestore();
 const download = defineString('CUSTOMER_APK_URL', {default: ''});
 const checksum = defineString('CUSTOMER_APK_CHECKSUM', {default: ''});
 const apkUrlPattern = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/download\/[\w.-]+\/RDX-Lock-Customer\.apk$/;
-const initialRelease = 'https://github.com/rdx89/rdx-lock/releases/download/v0.1.0/RDX-Lock-Customer.apk';
-const initialReleaseChecksum = 'JhUL_Rlh4Io_QY8RKDP3noz0WUQdtqAfnbyNriWhpWg';
+const initialRelease = 'https://github.com/rdx89/rdx-lock/releases/download/v0.1.3/RDX-Lock-Customer.apk';
+const initialReleaseChecksum = 'H82StBDpjtjF7jzPIy5ZIxkXV43H7JBXVyopLS1fmRU';
 let cachedAsset;
 
 async function customerApk() {
