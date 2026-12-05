@@ -18,5 +18,12 @@
         <activity android:name=".PolicyCompliance" android:permission="android.permission.BIND_DEVICE_ADMIN" android:exported="true">
             <intent-filter><action android:name="android.app.action.ADMIN_POLICY_COMPLIANCE"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
         </activity>
+        <activity android:name=".ProvisioningSuccess" android:permission="android.permission.BIND_DEVICE_ADMIN"
+            android:theme="@android:style/Theme.NoDisplay" android:exported="true">
+            <intent-filter>
+                <action android:name="android.app.action.PROVISIONING_SUCCESSFUL"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

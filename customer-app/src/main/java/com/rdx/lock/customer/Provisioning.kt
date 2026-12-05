@@ -48,3 +48,15 @@ class PolicyCompliance : Activity() {
         finish()
     }
 }
+
+class ProvisioningSuccess : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val manager = getSystemService(DevicePolicyManager::class.java)
+        if (intent.action == DevicePolicyManager.ACTION_PROVISIONING_SUCCESSFUL &&
+            manager.isDeviceOwnerApp(packageName)) {
+            saveToken(this, intent)
+        }
+        finish()
+    }
+}

@@ -68,7 +68,7 @@ private fun Customer(api: Api, model: ScreenModel) {
         if (pending != null && (owner || api.localPreview)) {
             try {
                 api.call("enroll", json("token" to pending, "brand" to Build.BRAND, "model" to Build.MODEL,
-                    "android" to Build.VERSION.RELEASE, "version" to "0.1.1"))
+                    "android" to Build.VERSION.RELEASE, "version" to "0.1.2"))
             } catch (e: ApiException) {
                 if (e.status != 409 || api.call("me").optString("role") != "customer") throw e
             }
