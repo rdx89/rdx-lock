@@ -11,8 +11,6 @@ import android.os.PersistableBundle
 import com.rdx.lock.core.Vault
 
 private fun saveToken(context: Context, intent: Intent) {
-    val manager = context.getSystemService(DevicePolicyManager::class.java)
-    if (!manager.isDeviceOwnerApp(context.packageName)) return
     @Suppress("DEPRECATION")
     val extras = intent.getParcelableExtra<PersistableBundle>(DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE)
     val token = extras?.getString("token") ?: return
@@ -21,7 +19,8 @@ private fun saveToken(context: Context, intent: Intent) {
 
 class AdminReceiver : DeviceAdminReceiver() {
     override fun onProfileProvisioningComplete(context: Context, intent: Intent) {
-        saveToken(context, intent)
+        val manager = context.getSystemService(DevicePolicyManager::class.java)
+        if (manager.isDeviceOwnerApp(context.packageName)) saveToken(context, intent)
     }
 }
 
@@ -31,6 +30,8 @@ class ProvisionMode : Activity() {
         if (Build.VERSION.SDK_INT >= 31 &&
             intent.getIntegerArrayListExtra(DevicePolicyManager.EXTRA_PROVISIONING_ALLOWED_PROVISIONING_MODES)
                 ?.contains(DevicePolicyManager.PROVISIONING_MODE_FULLY_MANAGED_DEVICE) == true) {
+            // The system may supply the enrollment extras here before the app becomes Device Owner.
+            saveToken(this, intent)
             setResult(RESULT_OK, Intent().putExtra(DevicePolicyManager.EXTRA_PROVISIONING_MODE,
                 DevicePolicyManager.PROVISIONING_MODE_FULLY_MANAGED_DEVICE))
         } else setResult(RESULT_CANCELED)
@@ -42,8 +43,8 @@ class PolicyCompliance : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         saveToken(this, intent)
-        val token = Vault(this).get("enrollment")
-        setResult(if (token == null) RESULT_CANCELED else RESULT_OK)
+        // Pairing is a separate step after setup. Missing extras must not force a factory reset.
+        setResult(RESULT_OK)
         finish()
     }
 }
